@@ -51,7 +51,7 @@
   const asset = name => assets[name] || `assets/${name}.jpg`;
   const art = item => `<span class="drink-pic" aria-hidden="true" data-flavor="${D.catalog[item.id].image}">${assets.enabled ? `<img src="${asset(D.catalog[item.id].image)}" alt="" loading="lazy">` : icon("cup")}</span>`;
   const avatar = () => `<span class="avatar" aria-hidden="true">${assets.enabled ? `<img src="${asset("avatar")}" alt="">` : icon("spark")}</span>`;
-  const price = (item, old = true) => `<span class="price"><strong>${D.money(D.price(item))}</strong>${old ? `<del>${D.money(D.original(item))}</del>` : ""}</span>`;
+  const price = (item, estimate) => `<span class="price"><strong>${D.money(D.price(item))}</strong>${estimate ? '<span class="price-estimate">预估到手</span>' : ""}${D.original(item) > D.price(item) ? `<del>${D.money(D.original(item))}</del>` : ""}</span>`;
 
   function readHistory() {
     try {
@@ -177,7 +177,7 @@
         <button type="button" data-act="mode" data-value="pickup" aria-pressed="${isPickup}">自提</button>
         <button type="button" data-act="mode" data-value="delivery" aria-pressed="${!isPickup}">外送</button>
       </div>
-      <button type="button" class="store-select" data-act="store">${icon("pin")}<span><strong>${isPickup ? store.name : D.addresses[state.address]}</strong><small>${isPickup ? `${store.distance} · ${store.address}` : `由${store.name}配送 · 预计 25–35 分钟`}</small></span>${icon("next")}</button>
+      <button type="button" class="store-select" data-act="store"><span><strong>${isPickup ? store.name : D.addresses[state.address]} ${icon("next")}</strong><small>${isPickup ? `距您 ${store.distance} | ${store.address}` : `由${store.name}配送 · 预计 25–35 分钟`}</small></span></button>
     </div>`;
   }
 
@@ -195,9 +195,9 @@
     return `<article class="drink-row">
       ${art(item)}
       <div class="drink-detail">
-        <div class="drink-title"><h4>${D.catalog[item.id].name}</h4>${!isCart ? `<span>×${item.qty}</span>` : ""}</div>
+        <div class="drink-title"><h4>${D.catalog[item.id].name}</h4>${!isCart ? `<span>× ${item.qty}</span>` : ""}</div>
         <button type="button" class="spec-link" data-act="edit" ${refs} aria-label="编辑${D.catalog[item.id].name}规格" ${source === "historical" ? "disabled" : ""}><span>${D.summary(item)}</span>${icon("edit")}</button>
-        <div class="drink-bottom">${price(item)}
+        <div class="drink-bottom">${price(item, source === "message")}
           ${isCart ? stepper(item.qty, "cart", item.key, 0) : source === "historical" ? "" : action("去下单", "direct", `${refs} aria-label="下单${D.catalog[item.id].name}"`, "purchase")}
         </div>
       </div>
@@ -210,7 +210,7 @@
       ${fulfill()}
       ${state.cart.length ? `<div class="product-list">${state.cart.map(item => drinkRow(item, "cart")).join("")}</div>`
         : '<p class="empty">购物车空啦，先挑杯喜欢的饮品。</p>'}
-      <div class="card-total"><div><small>共 ${t.count} 件 · 预计到手</small><strong>${D.money(t.due)}</strong></div>${action("去下单", "checkout", state.cart.length ? "" : "disabled", "purchase")}</div>
+      <div class="card-total"><div><small>共 ${t.count} 件商品 预估到手</small><strong>${D.money(t.due)}</strong></div>${action("去下单", "checkout", state.cart.length ? "" : "disabled", "purchase")}</div>
     </section>`;
   }
 
@@ -236,22 +236,23 @@
     const totals = D.totals(items, state.mode);
     const method = D.methods.find(item => item.id === state.payment);
     const pickup = state.mode === "pickup";
+    const check = `<span class="timeline-check" aria-hidden="true">${icon("check")}</span>`;
     return `<section class="order-wrapper" id="live-order">
-      <button type="button" class="order-heading" data-act="order-collapse" aria-expanded="${!order.collapsed}"><span>请确认订单信息</span><span class="order-title-tail">${D.money(totals.due)} ${icon("chevron")}</span></button>
+      <button type="button" class="order-heading" data-act="order-collapse" aria-expanded="${!order.collapsed}"><span>请确认订单信息，如需修改请告诉我哦～</span><span class="order-title-tail">${icon("chevron")}</span></button>
       ${order.collapsed ? "" : `<div class="order-body">
         <div class="order-timeline">
-          <div class="timeline-row"><span class="timeline-icon">${icon("pin")}</span><button type="button" class="timeline-main" data-act="store"><strong>${pickup ? store.name : D.addresses[state.address]} · ${pickup ? "自提" : "外送"}</strong><small>${pickup ? `距您 ${store.distance} · 预计 ${store.minutes} 分钟可取` : "预计 25–35 分钟送达"}</small></button>${icon("next")}</div>
-          <div class="timeline-row products"><span class="timeline-icon">${icon("bag")}</span><div class="timeline-main"><strong>商品共 ${totals.count} 件</strong>
+          <div class="timeline-row"><span class="timeline-icon timeline-dot"></span><button type="button" class="timeline-main" data-act="store"><strong>${pickup ? store.name : D.addresses[state.address]}【${pickup ? "自提" : "外送"}】</strong><small>${pickup ? `距您 ${store.distance} | 预计 ${store.minutes} 分钟可取` : "预计 25–35 分钟送达"}</small></button>${check}</div>
+          <div class="timeline-row products"><span class="timeline-icon timeline-dot"></span><div class="timeline-main"><strong>商品共计 ${totals.count} 件</strong>
             ${items.map((item, index) => `<button type="button" class="order-product" data-act="edit" data-source="order" data-key="${index}" aria-label="修改${D.catalog[item.id].name}规格">${art(item)}<span><b>${D.catalog[item.id].name} × ${item.qty}</b><small>${D.summary(item)}</small></span>${icon("edit")}</button>`).join("") || '<small>购物车空了，请先加入饮品。</small>'}
-          </div></div>
-          <div class="timeline-row"><span class="timeline-icon">${paymentMark(method)}</span><button type="button" class="timeline-main" data-act="payment-method"><strong>${method.name}</strong><small class="link-text">切换其他支付方式</small></button>${icon("next")}</div>
+          </div>${check}</div>
+          <div class="timeline-row"><span class="timeline-icon">${paymentMark(method)}</span><button type="button" class="timeline-main" data-act="payment-method"><strong>${method.name}</strong><small class="link-text">切换其他支付方式 ›</small></button>${check}</div>
         </div>
-        <div class="order-costs"><div><span>商品原价</span><span>${D.money(totals.list)}</span></div>
-          <button type="button" data-act="offers"><span>商品优惠 ${icon("next")}</span><strong>−${D.money(totals.discount)}</strong></button>
-          ${totals.delivery ? '<div><span>模拟配送费</span><span>¥5</span></div>' : ""}</div>
+        <div class="order-costs order-discounts"><div><span><b>瑞幸优惠</b> ${totals.discount ? '<em>已为您选择最佳优惠</em>' : ""}</span><strong>−${D.money(totals.discount)}</strong></div>
+          <div><span>商品直减</span><span>−${D.money(totals.discount)}</span></div>
+          ${totals.delivery ? `<div><span>模拟配送费</span><span>${D.money(totals.delivery)}</span></div>` : ""}<button type="button" data-act="offers">查看</button></div>
         ${method.id === "ai" ? `<div class="ai-pay"><strong>应付 <span class="price">${D.money(totals.due)}</span></strong><p>开通后可享 AI 帮你买</p>
           ${action("开通并支付", "pay", !totals.count || !state.aiPayConsent ? "disabled" : "")}<label><input type="checkbox" id="ai-pay-consent" ${state.aiPayConsent ? "checked" : ""}> 已阅读并同意</label><button type="button" class="text-link" data-act="ai-pay-info">《授权协议》</button></div>`
-          : `<div class="card-total"><div><small>模拟应付金额</small><strong>${D.money(totals.due)}</strong></div>${action("立即支付", "pay", !totals.count ? "disabled" : "", "purchase")}</div>`}
+          : `<div class="card-total"><div><small>应付</small><strong>${D.money(totals.due)}</strong></div>${action("立即支付", "pay", !totals.count ? "disabled" : "", "purchase")}</div>`}
       </div>`}
     </section>`;
   }
@@ -267,19 +268,18 @@
   function replyContent(message) {
     if (message.pending) return `<div class="thinking" role="status"><strong>Lucky 正在思考</strong><span><i></i> ${esc(message.stage)}</span></div>`;
     if (message.error) return `<div class="error"><p>${esc(message.error)}</p>${action("重试", "retry", `data-id="${message.id}"`, "secondary")}</div>`;
-    let body = `<p class="reply-text">${esc(message.text)}</p>`;
-    if (message.offers || message.kind === "offers") body += `<button type="button" class="text-link offer-link" data-act="offers">查看我的优惠券 ${icon("next")}</button>`;
-    if (message.products?.length) body += `<section class="business-card recommendations" aria-label="推荐商品">${fulfill()}<div class="product-list">${message.products.map((item, index) => drinkRow(item, "message", index, message.id)).join("")}</div></section>`;
+    const isOpenOrder = message.kind === "order" && message.id === state.liveOrderId;
+    let body = isOpenOrder ? orderCard() : `<p class="reply-text">${esc(message.text)}</p>`;
+    if (message.products?.length || message.offers || message.kind === "offers") body += `<button type="button" class="text-link offer-link" data-act="coupons" data-id="${message.id}">查看我的优惠券 ${icon("next")}</button>`;
+    if (message.products?.length) body += `<section class="business-card recommendations" aria-label="推荐商品">${fulfill()}<div class="product-list" ${message.products.length > 3 ? 'tabindex="0" role="region" aria-label="可滚动的推荐饮品"' : ""}>${message.products.map((item, index) => drinkRow(item, "message", index, message.id)).join("")}</div></section>`;
     if (message.kind === "cart") {
       if (message.id === state.liveCartId) body += cartCard();
       else if (message.cartSnapshot?.items.length) body += historicalCart(message.cartSnapshot);
     }
-    if (message.kind === "order" && message.id === state.liveOrderId) body += orderCard();
     if (message.kind === "receipt") {
       const receipt = message.receipt;
       body += `<div class="receipt"><span class="done-icon">${icon("check")}</span><div><strong>模拟支付成功 · ${D.money(receipt.total)}</strong><small>${receipt.mode === "pickup" ? `模拟取餐码 ${receipt.code} · ${receipt.store}` : `模拟外送 · ${receipt.address}`}</small></div></div>`;
     }
-    if (message.suggestions?.length) body += `<div class="suggestions">${message.suggestions.map(text => promptButton(text, "chip")).join("")}</div>`;
     return body + feedback(message);
   }
 
@@ -313,7 +313,7 @@
         ${iconButton("mic", "切换到语音输入", "voice-mode")}
         <button type="submit" class="send-btn" aria-label="发送消息" ${state.draft.trim() && !state.busy ? "" : "disabled"}>${icon("send")}</button>
       </form>`}
-      <p class="composer-note">${service.usesDeepSeek ? "回答由 DeepSeek 生成，内容仅供参考" : "回答由 AI 原型模拟，内容仅供参考"}</p>`;
+      <p class="composer-note">${service.usesDeepSeek ? "回答由 AI 生成，内容仅供参考" : "回答由 AI 原型模拟，内容仅供参考"}</p>`;
   }
 
   function render({ keepScroll = true, focus = false } = {}) {
@@ -326,8 +326,9 @@
     view.innerHTML = ({
       home: homeContent, search: searchContent, chat: chatContent, components: libraryContent
     })[state.route]();
-    view.scrollTop = scroll;
     renderComposer();
+    updateChatTail();
+    view.scrollTop = scroll;
     if (state.overlay) renderLayer();
     const replacement = inputId && $(inputId);
     if (replacement && !state.overlay) {
@@ -336,6 +337,13 @@
     } else if (focus) {
       view.focus({ preventScroll: true });
     }
+  }
+
+  function updateChatTail() {
+    const chat = view.querySelector(".chat");
+    const last = chat?.lastElementChild;
+    if (!last?.classList.contains("assistant-message")) return;
+    chat.style.setProperty("--chat-tail", Math.max(0, view.clientHeight - last.offsetHeight - 16) + "px");
   }
 
   function scrollToMessage(id, behavior = "smooth") {
@@ -417,7 +425,6 @@
     message.text = reply.message;
     message.products = reply.products;
     message.offers = reply.offers;
-    message.suggestions = reply.suggestions;
     if (reply.products?.length) state.lastRecommendations = reply.products;
     for (const operation of reply.actions || []) {
       if (operation.type === "add_items") {
@@ -478,7 +485,12 @@
     response.stage = "正在理解你的需求";
     render();
     const userId = state.messages[state.messages.indexOf(response) - 1]?.id ?? response.id;
-    scrollToMessage(userId);
+    scrollToMessage(userId, "instant");
+    let followLatest = true;
+    const pauseFollow = () => { followLatest = false; };
+    for (const event of ["wheel", "touchmove", "pointerdown"]) {
+      view.addEventListener(event, pauseFollow, { passive: true });
+    }
     try {
       const reply = await service.send(request, stage => {
         response.stage = stage;
@@ -492,11 +504,11 @@
       response.error = error.message || "暂时无法回复。";
     } finally {
       state.busy = false;
-      const loadingBox = $("msg-" + response.id)?.getBoundingClientRect();
-      const scrollBox = view.getBoundingClientRect();
-      const follow = loadingBox && loadingBox.top >= scrollBox.top && loadingBox.top < scrollBox.bottom;
+      for (const event of ["wheel", "touchmove", "pointerdown"]) {
+        view.removeEventListener(event, pauseFollow);
+      }
       render();
-      if (follow) scrollToMessage(response.id);
+      if (followLatest) scrollToMessage(response.id);
       $("announcement").textContent = response.error ? "请求失败，可以重试" : "Lucky 回复已就绪";
     }
   }
@@ -608,6 +620,13 @@
       return `<h2 id="sheet-title">优惠明细</h2><p class="sheet-note">演示优惠自动按当前商品与规格计算。</p>
         ${total.count ? `<div class="order-costs standalone-cost"><div><span>商品总价</span><span>${D.money(total.list)}</span></div><div><span>商品直减</span><strong>−${D.money(total.discount)}</strong></div>${total.delivery ? '<div><span>模拟配送费</span><span>¥5</span></div>' : ""}<div><span>预计应付</span><strong>${D.money(total.due)}</strong></div></div>`
         : '<div class="empty">当前没有参与优惠计算的商品。</div>'}
+        <div class="sheet-foot">${action("知道了", "close")}</div>`;
+    }
+    if (overlay.kind === "coupons") {
+      const eligible = overlay.items.filter(item => D.original(item) > D.price(item));
+      return `<h2 id="sheet-title">我的优惠券</h2>
+        <p class="sheet-note">以下为演示商品直减，已计入预估到手价。</p>
+        ${eligible.length ? `<ul class="coupon-list">${eligible.map(item => `<li><div><strong>${D.catalog[item.id].name}</strong><small>预估到手 ${D.money(D.price(item))}</small></div><b>省 ${D.money(D.original(item) - D.price(item))}</b></li>`).join("")}</ul>` : '<p class="empty">当前暂无适用的演示优惠。</p>'}
         <div class="sheet-foot">${action("知道了", "close")}</div>`;
     }
     if (overlay.kind === "consent") {
@@ -888,6 +907,12 @@
           break;
         }
         case "offers": openLayer("offers"); break;
+        case "coupons": {
+          const products = state.messages.find(message => message.id === Number(id))?.products;
+          const items = products?.length ? products : state.cart.length ? state.cart : state.lastRecommendations;
+          openLayer("coupons", { items });
+          break;
+        }
         case "edit": edit(source, key, id); break;
         case "direct": {
           const item = findRow(source, key, id);
@@ -1038,6 +1063,7 @@
     }
 
     window.visualViewport?.addEventListener("resize", resizeViewport);
+    window.addEventListener("resize", updateChatTail);
     resizeViewport();
   }
 

@@ -7,7 +7,6 @@ window.LuckyAssets = {
   avatar: "assets/avatar.jpg",
   grapes: "assets/orange-tea.jpg",
   grape: "assets/orange-tea.jpg",
-  "winter-latte": "assets/latte.jpg",
   "repeat-icon": "assets/repeat-icon.jpg",
   "new-icon": "assets/new-icon.jpg",
   "payment-wallet": "assets/payment-wallet.jpg",

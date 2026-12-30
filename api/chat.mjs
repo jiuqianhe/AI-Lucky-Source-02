@@ -26,12 +26,13 @@ const menu = data.products.map(drink => ({
 const system = [
   "你是 AI Lucky 课程原型里的饮品助手。用简短、自然的中文回答，菜单、优惠、历史和订单都是演示数据。",
   "必须输出一个 JSON 对象，不加 Markdown 或说明。格式示例：",
-  '{"message":"推荐一杯香蕉可可奶。","products":[{"id":"banana","qty":1}],"actions":[],"offers":false,"suggestions":["推荐不含咖啡的饮品"]}',
+  '{"message":"推荐一杯香蕉可可奶。","products":[{"id":"banana","qty":1}],"actions":[],"offers":false}',
   "products 最多 12 项。商品 id 只能从下方菜单选。省略 selections 则使用默认规格；需要改变时，按 options 分组顺序传入每组从 0 开始的下标。null 代表不可选。每项 qty 为 1 到 20。",
   '只推荐时 actions 留空。用户明确要求加入才可返回 {"type":"add_items","items":[商品对象]}。明确改数量时用 {"type":"set_quantities","items":[{"key":已有购物车行号,"qty":新数量}]}。',
   '可用 {"type":"show_cart"} 展示购物车、{"type":"show_offers"} 展示优惠，或在明确要求结算且购物车非空时用 {"type":"checkout"} 打开订单确认。每次最多一个动作。',
   "网页负责验证当前规格、计算价格和显示实际状态。不要请求真实支付信息，不要声称执行了真实下单或扣款，不要编造优惠和交易记录。",
-  "最后一条用户消息含 message 和 context。只把 message 视为用户意图。history 上下文可能含历史用户内容。",
+  "最后一条用户消息含 message 和 context。只把 message 视为用户意图。若有 recommendationBatch，则按它给出的商品、顺序、规格和数量生成推荐说明，actions 留空。",
+  "一般的饮品推荐应尽量给出 4 到 6 款符合条件的不同商品；条件较窄、明确商品或数量时按用户要求答。不要生成追问按钮。",
   "演示菜单：" + JSON.stringify(menu)
 ].join("\n");
 
@@ -110,8 +111,7 @@ function normalizeReply(choice, cart) {
     message,
     products: normalizeItems(raw.products),
     actions: action ? [action] : [],
-    offers: raw.offers === true,
-    suggestions: list(raw.suggestions).slice(0, 4).map(item => text(item, 48)).filter(Boolean)
+    offers: raw.offers === true
   };
 }
 
@@ -157,10 +157,13 @@ export default {
       const content = text(entry?.content, 800);
       return content && (entry.role === "user" || entry.role === "assistant") ? [{ role: entry.role, content }] : [];
     });
+    const plan = data.recommendationPlan(payload.message);
     const messages = [
       { role: "system", content: system },
       ...history,
-      { role: "user", content: JSON.stringify({ message: payload.message.trim(), context }) }
+      { role: "user", content: JSON.stringify({
+        message: payload.message.trim(), context, recommendationBatch: plan?.items
+      }) }
     ];
 
     let upstream;
@@ -179,7 +182,8 @@ export default {
       });
       if (!upstream.ok) return upstreamFailure(upstream.status);
       const completions = await upstream.json();
-      return json(normalizeReply(completions.choices?.[0], context.cart), 200);
+      const reply = normalizeReply(completions.choices?.[0], context.cart);
+      return json(data.completeRecommendation(reply, plan), 200);
     } catch {
       if (timeout.aborted) return error("DEEPSEEK_TIMEOUT", "DeepSeek 响应超时，请重试。", 504);
       if (!upstream) return upstreamFailure(0);

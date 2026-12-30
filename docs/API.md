@@ -32,8 +32,7 @@ message 最多 160 字。history 最多 12 条，role 为 user 或 assistant。s
   "message": "给你推荐一杯香蕉可可奶。",
   "products": [{ "id": "banana", "selections": [1, 0, 2, 0, 0], "qty": 1 }],
   "actions": [],
-  "offers": true,
-  "suggestions": ["再要一杯清新的"]
+  "offers": true
 }
 ~~~
 
@@ -46,6 +45,8 @@ message 最多 160 字。history 最多 12 条，role 为 user 或 assistant。s
 | checkout | 打开当前篮子的订单确认 |
 
 服务端用共享目录校验商品 ID、可用规格和数量，并限制动作类型。AI 返回的价格字段不会进入结果。购物车、门店、优惠计算和模拟支付沿用原有应用逻辑。
+
+常见推荐入口先从共享饮品目录生成适用组合，再把组合发给 DeepSeek 写推荐说明。冬至入口返回 3 款，主页人气新品返回 5 款。若模型漏掉组合中的饮品，接口补齐既定商品和说明，避免界面上出现文案与列表数量不一致。没有指定组合的请求继续使用经校验的模型结果。
 
 ## 错误与启用
 
