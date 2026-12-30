@@ -32,7 +32,6 @@
     plus: '<path d="M12 6v12m-6-6h12"/>',
     minus: '<path d="M6 12h12"/>',
     pin: '<path d="M18.5 10a6.5 6.5 0 1 0-13 0c0 4.8 6.5 9.5 6.5 9.5s6.5-4.7 6.5-9.5Z"/><circle cx="12" cy="10" r="2"/>',
-    bag: '<path class="bag-front" d="M5 8h14l1.2 13.5H3.8L5 8Z"/><path class="bag-side" d="M5 8h3l-1 13.5H3.8L5 8Z"/><path class="bag-handle" d="M8.5 9V6.8a3.5 3.5 0 0 1 7 0V9"/><path class="bag-fold" d="M9 18.6h8"/>',
     spark: '<path d="M12 2.5c.8 5.4 3.4 8 9 9.5-5.6 1.4-8.2 4.1-9 9.5-.8-5.4-3.4-8.1-9-9.5 5.6-1.5 8.2-4.1 9-9.5Z"/>',
     cup: '<path d="M4 8h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6V8Zm13 1h2a2 2 0 0 1 0 4h-2M8 5V3m5 2V3"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -209,7 +208,7 @@
     </article>`;
   }
 
-  const bagBadge = count => `<span class="bag-badge" aria-hidden="true">${icon("bag")}<span class="bag-count">${count}</span></span>`;
+  const bagBadge = count => `<span class="bag-badge" aria-hidden="true"><img src="${asset("cart-bag")}" alt="" width="109" height="132"><span class="bag-count">${count}</span></span>`;
 
   function recommendationCartBar() {
     const count = D.totals(state.cart, state.mode).count;

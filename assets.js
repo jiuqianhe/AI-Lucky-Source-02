@@ -5,6 +5,7 @@ window.LuckyAssets = {
   hero: "assets/hero.jpg",
   character: "assets/character.png",
   avatar: "assets/avatar.jpg",
+  "cart-bag": "assets/cart-bag.png",
   grapes: "assets/orange-tea.jpg",
   grape: "assets/orange-tea.jpg",
   "repeat-icon": "assets/repeat-icon.jpg",

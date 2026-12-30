@@ -67,3 +67,7 @@ iOS 真机键盘、麦克风授权及读屏体验未实测。录屏中的原生�
 新的暖棕购物袋和米金数量标识参考用户图一，橙红白字胶囊及纵向订单卡对照图二复用原组件。Flutter 库的 MIT 许可已核对，Web 复用了其选择、步进、价格和卡片的状态组织。公开的瑞幸资料用于核对产品定位，具体视觉参数以现有原型和用户确认稿为准。真机 iOS Safari 的系统键盘和 VoiceOver 尚未实测。
 
 [瑞幸官方产品资料](https://investor.luckincoffee.com/news-releases/news-release-details/luckin-coffee-showcases-end-end-digital-intelligence-innovations) · [LKCN UI](https://github.com/qwfy5287/lkcn-ui-flutter) · [Apple 触控规范](https://developer.apple.com/design/human-interface-guidelines/buttons)
+
+### 购物袋和交易按钮复查
+
+按最新参考图使用透明购物袋图像，推荐卡与购物车头部共用。实测加购后角标递增，结算后回零。390 × 844 下，加号和两处「去下单」及「立即支付」的可见底色高 29 CSS px，加号图形盒为 15 CSS px，触控区高度至少 44 CSS px。推荐栏和购物车合计栏的「去下单」上下各保留约 16 CSS px 空间。
