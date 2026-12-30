@@ -115,16 +115,55 @@
     return `<div class="section-head"><h2>${title}</h2>${iconButton(state.motion ? "pause" : "play", state.motion ? "暂停话题滚动" : "播放话题滚动", "motion", `aria-pressed="${!state.motion}"`)}</div>`;
   }
 
+  const suggestions = topics.flat();
+  let suggestionIndex = 1;
+  let suggestionTimer;
+
+  function startSuggestions() {
+    clearInterval(suggestionTimer);
+    const bubble = view.querySelector(".suggestion");
+    if (!bubble) return;
+    const arrow = bubble.querySelector("button");
+    const text = bubble.querySelector(".suggestion-text");
+    const setSuggestion = () => {
+      const prompt = suggestions[suggestionIndex];
+      arrow.dataset.value = prompt;
+      arrow.setAttribute("aria-label", "发送：" + prompt);
+      text.textContent = prompt;
+    };
+    setSuggestion();
+    let pressed = false;
+    arrow.addEventListener("pointerdown", event => {
+      pressed = true;
+      arrow.setPointerCapture(event.pointerId);
+    });
+    arrow.addEventListener("lostpointercapture", () => { pressed = false; });
+    suggestionTimer = setInterval(() => {
+      if (pressed || state.overlay || document.hidden || arrow.matches(":focus-visible")) return;
+      suggestionIndex = (suggestionIndex + 1) % suggestions.length;
+      setSuggestion();
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        text.animate([
+          { transform: "translateX(30%)", opacity: 0 },
+          { transform: "translateX(0)", opacity: 1 }
+        ], { duration: 240, easing: "ease-out" });
+      }
+    }, 1000);
+  }
+
   function homeContent() {
     return `<article class="home page">
-      <section class="hero ${assets.enabled ? "has-image" : ""}" ${assets.enabled ? `style="--hero-image:url('${asset("hero")}')"` : ""}>
-        <div class="hero-copy"><p>冬日咖啡助手</p><h1>你好，我是<br>AI Lucky<span>.</span></h1><p>想喝点什么？</p></div>
+      <section class="hero" aria-label="AI Lucky">
+        <div class="suggestion">
+          <span class="suggestion-text"></span>
+          <button type="button" data-act="prompt">${icon("next")}</button>
+        </div>
         <button type="button" class="hero-character" data-act="poke" aria-label="和 Lucky 打个招呼">
-          ${assets.enabled ? `<img class="character-art" src="${asset("character")}" alt="">` : icon("cup")}<span class="hero-tap">试试戳戳 Lucky 吧</span>
+          <span class="eye left"></span><span class="eye right"></span>
+          <span class="tap-ring"></span><span class="hero-tap">试试戳戳 Lucky 吧</span>
         </button>
       </section>
-      ${topicRows()}
-      <section class="guide-section"><div class="section-head home-guide-head"><h2>你可以这样对我说</h2>${iconButton(state.motion ? "pause" : "play", state.motion ? "暂停话题滚动" : "播放话题滚动", "motion", `aria-pressed="${!state.motion}"`)}</div>${guideCards()}</section>
+      <section class="guide-section"><h2>你可以这样对我说：</h2>${guideCards()}</section>
     </article>`;
   }
 
@@ -344,6 +383,7 @@
     view.innerHTML = ({
       home: homeContent, search: searchContent, chat: chatContent, components: libraryContent
     })[state.route]();
+    startSuggestions();
     for (const list of view.querySelectorAll(".recommendations .product-list")) {
       list.scrollTop = listScroll.get(list.closest(".assistant-message")?.id) || 0;
     }
@@ -943,7 +983,12 @@
           const mark = button.querySelector(".hero-tap");
           mark.innerHTML = icon("spark") + " 今天喝什么？";
           button.classList.remove("poked");
-          requestAnimationFrame(() => button.classList.add("poked"));
+          void button.offsetWidth;
+          button.classList.add("poked");
+          mark.addEventListener("animationend", () => {
+            button.classList.remove("poked");
+            mark.textContent = "试试戳戳 Lucky 吧";
+          }, { once: true });
           speak("你好，今天想喝点什么？");
           break;
         }
@@ -1208,4 +1253,3 @@
   bindActions();
   navigate(bootRoute, true);
 })();
-
