@@ -11,6 +11,8 @@
 ~~~json
 {
   "message": "推荐人气新品",
+  "requestId": "chat-5",
+  "cartRevision": 0,
   "retry": false,
   "history": [{ "role": "user", "content": "我想喝冰的" }],
   "context": {
@@ -23,13 +25,15 @@
 }
 ~~~
 
-message 最多 160 字。history 最多 12 条，role 为 user 或 assistant。selections 与 data.js 中对应商品的规格分组顺序一致，数组值为该组的选项下标。qty 范围为 1–20。金额统一使用分。购物车 key 供本次会话识别购物车行。
+message 最多 160 字。history 最多 12 条，role 为 user 或 assistant。requestId 绑定一条助手回复，同轮重试沿用同一 ID。cartRevision 是浏览器发送时的购物车版本。selections 采用 data.js 中对应商品的规格分组顺序，数组值为该组的选项下标。CartItem 的 qty 范围为 1–20，key 在当前会话内唯一。同款同规格合并，金额以整数分计算。
 
 ## 成功响应
 
 ~~~json
 {
   "message": "给你推荐一杯香蕉可可奶。",
+  "requestId": "chat-5",
+  "cartRevision": 0,
   "products": [{ "id": "banana", "selections": [1, 0, 2, 0, 0], "qty": 1 }],
   "actions": [],
   "offers": true
@@ -38,13 +42,17 @@ message 最多 160 字。history 最多 12 条，role 为 user 或 assistant。s
 
 | actions[].type | 可选负载与用途 |
 | --- | --- |
-| add_items | items 为饮品规格数组 |
-| set_quantities | items 为数量调整后的购物车行，已有行携带 key |
+| add_items | items 为已明确指定的饮品规格和增量杯数 |
+| set_quantities | items 为已存在的 key 与绝对 qty，0 删除指定行 |
+| remove_item | key 指向已有商品行 |
+| replace_item | key 指向已有商品行，item 是已明确指定的合法替换饮品 |
 | show_cart | 返回当前模拟购物车 |
 | show_offers | 显示优惠信息入口 |
-| checkout | 打开当前篮子的订单确认 |
+| checkout | 打开或定位同一购物车的待确认订单 |
 
-服务端用共享目录校验商品 ID、可用规格和数量，并限制动作类型。AI 返回的价格字段不会进入结果。购物车、门店、优惠计算和模拟支付沿用原有应用逻辑。
+服务端丢弃 DeepSeek 自行提出的动作，从用户原话和已校验的购物车中独立生成至多一个动作。浏览器重新解析用户原话，核对动作、requestId 和 cartRevision 后才提交写操作。未知 key、无效规格、库存目录上限、过时响应及重复操作均不能新增商品或触发付款。缺少版本字段的旧请求保持只读。
+
+纯推荐的 products 用于展示，actions 为空。推荐中的杯数不代表加购。只有用户点击加号、确认规格或说出明确商品与杯数才允许加购。checkout 只进入原有确认卡，模拟支付始终使用用户确认的购物车与报价快照。
 
 常见推荐入口先从共享饮品目录生成适用组合，再把组合发给 DeepSeek 写推荐说明。冬至入口返回 3 款，主页人气新品返回 5 款。若模型漏掉组合中的饮品，接口补齐既定商品和说明，避免界面上出现文案与列表数量不一致。没有指定组合的请求继续使用经校验的模型结果。
 

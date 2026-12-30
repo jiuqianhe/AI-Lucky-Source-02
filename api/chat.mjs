@@ -1,4 +1,5 @@
 import data from "../data.js";
+import cartRules from "../cart.js";
 
 const endpoint = "https://api.deepseek.com/chat/completions";
 const bodyLimit = 32_000;
@@ -9,7 +10,6 @@ const json = (body, status) => new Response(JSON.stringify(body), { status, head
 const error = (code, message, status) => json({ error: { code, message } }, status);
 const list = value => Array.isArray(value) ? value : [];
 const text = (value, limit) => typeof value === "string" ? value.trim().slice(0, limit) : "";
-const quantity = value => Number.isInteger(value) && value >= 1 && value <= data.maxQty;
 
 const menu = data.products.map(drink => ({
   id: drink.id,
@@ -28,9 +28,8 @@ const system = [
   "必须输出一个 JSON 对象，不加 Markdown 或说明。格式示例：",
   '{"message":"推荐一杯香蕉可可奶。","products":[{"id":"banana","qty":1}],"actions":[],"offers":false}',
   "products 最多 12 项。商品 id 只能从下方菜单选。省略 selections 则使用默认规格；需要改变时，按 options 分组顺序传入每组从 0 开始的下标。null 代表不可选。每项 qty 为 1 到 20。",
-  '只推荐时 actions 留空。用户明确要求加入才可返回 {"type":"add_items","items":[商品对象]}。明确改数量时用 {"type":"set_quantities","items":[{"key":已有购物车行号,"qty":新数量}]}。',
-  '可用 {"type":"show_cart"} 展示购物车、{"type":"show_offers"} 展示优惠，或在明确要求结算且购物车非空时用 {"type":"checkout"} 打开订单确认。每次最多一个动作。',
-  "网页负责验证当前规格、计算价格和显示实际状态。不要请求真实支付信息，不要声称执行了真实下单或扣款，不要编造优惠和交易记录。",
+  "actions 必须为空。服务端根据用户明确的饮品、规格、杯数及购物车状况独立验证操作。不要声称订单、支付或购物车修改已完成。",
+  "网页负责验证当前规格、计算价格和显示实际状态。不要请求真实支付信息，不要编造优惠和交易记录。",
   "最后一条用户消息含 message 和 context。只把 message 视为用户意图。若有 recommendationBatch，则按它给出的商品、顺序、规格和数量生成推荐说明，actions 留空。",
   "一般的饮品推荐应尽量给出 4 到 6 款符合条件的不同商品；条件较窄、明确商品或数量时按用户要求答。不要生成追问按钮。",
   "演示菜单：" + JSON.stringify(menu)
@@ -38,15 +37,8 @@ const system = [
 
 function normalizeItem(value) {
   if (!value || typeof value.id !== "string" || !Object.hasOwn(data.catalog, value.id)) return null;
-  const drink = data.catalog[value.id];
-  const groups = Object.values(drink.groups);
-  const selections = value.selections ?? drink.defaults;
-  const qty = value.qty ?? 1;
-  if (!quantity(qty) || !Array.isArray(selections) || selections.length !== groups.length
-    || !groups.every((choices, index) => Number.isInteger(selections[index]) && choices[selections[index]] && !choices[selections[index]].unavailable)) {
-    return null;
-  }
-  return { id: drink.id, selections: [...selections], qty };
+  const item = { id: value.id, selections: value.selections ?? data.catalog[value.id].defaults, qty: value.qty ?? 1 };
+  return cartRules.validItem(item) ? cartRules.copy(item) : null;
 }
 
 function normalizeItems(value) {
@@ -54,10 +46,7 @@ function normalizeItems(value) {
 }
 
 function normalizeContext(value) {
-  const cart = list(value.cart).slice(0, 24).flatMap(item => {
-    const drink = normalizeItem(item);
-    return drink && Number.isSafeInteger(item.key) && item.key > 0 ? [{ ...drink, key: item.key }] : [];
-  });
+  const cart = list(value.cart).map(({ key, id, selections, qty }) => ({ key, id, selections, qty }));
   const lastOrder = value.lastOrder;
   return {
     mode: value.mode === "delivery" ? "delivery" : "pickup",
@@ -72,32 +61,7 @@ function normalizeContext(value) {
   };
 }
 
-function normalizeAction(action, cart) {
-  switch (action?.type) {
-    case "show_cart":
-    case "show_offers":
-      return { type: action.type };
-    case "checkout":
-      return cart.length ? { type: action.type } : null;
-    case "add_items": {
-      const items = normalizeItems(action.items);
-      return items.length ? { type: action.type, items } : null;
-    }
-    case "set_quantities": {
-      const rows = new Map(cart.map(item => [item.key, item]));
-      const updates = new Map();
-      for (const change of list(action.items).slice(0, maxItems)) {
-        const item = rows.get(change?.key);
-        if (item && quantity(change.qty)) updates.set(item.key, { ...item, qty: change.qty });
-      }
-      return updates.size ? { type: action.type, items: [...updates.values()] } : null;
-    }
-    default:
-      return null;
-  }
-}
-
-function normalizeReply(choice, cart) {
+function normalizeReply(choice) {
   if (choice?.finish_reason !== "stop" || !text(choice?.message?.content, 1)) {
     throw new Error("DeepSeek did not return a complete reply");
   }
@@ -106,11 +70,10 @@ function normalizeReply(choice, cart) {
   if (!message || !Array.isArray(raw.products) || !Array.isArray(raw.actions)) {
     throw new Error("Invalid reply shape");
   }
-  const action = raw.actions.slice(0, 5).map(item => normalizeAction(item, cart)).find(Boolean);
   return {
     message,
     products: normalizeItems(raw.products),
-    actions: action ? [action] : [],
+    actions: raw.actions.slice(0, 1),
     offers: raw.offers === true
   };
 }
@@ -147,6 +110,15 @@ export default {
       || !payload.context || typeof payload.context !== "object" || Array.isArray(payload.context)) {
       return error("BAD_REQUEST", "消息或会话上下文格式无效。", 400);
     }
+    if ((payload.requestId !== undefined || payload.cartRevision !== undefined) && !cartRules.validVersion(payload)) {
+      return error("BAD_CART_VERSION", "购物车版本无效，请重试。", 400);
+    }
+    const rows = payload.context.cart ?? [];
+    if (!Array.isArray(rows) || rows.some((item, index) => !cartRules.validItem(item)
+      || !Number.isSafeInteger(item.key) || item.key < 1
+      || rows.slice(0, index).some(row => row.key === item.key || cartRules.sameSku(item, row)))) {
+      return error("BAD_CART", "购物车中有无效规格、数量或重复商品行，请核对后重试。", 400);
+    }
 
     const key = process.env.DEEPSEEK_API_KEY?.trim();
     if (!key) return error("DEEPSEEK_UNCONFIGURED", "DeepSeek 尚未配置。请在 Vercel 中设置 DEEPSEEK_API_KEY 后重新部署。", 503);
@@ -158,11 +130,13 @@ export default {
       return content && (entry.role === "user" || entry.role === "assistant") ? [{ role: entry.role, content }] : [];
     });
     const plan = data.recommendationPlan(payload.message);
+    const intent = cartRules.interpret(payload.message, context.cart);
     const messages = [
       { role: "system", content: system },
       ...history,
       { role: "user", content: JSON.stringify({
-        message: payload.message.trim(), context, recommendationBatch: plan?.items
+        message: payload.message.trim(), context, recommendationBatch: plan?.items,
+        verifiedCartIntent: intent.action?.type
       }) }
     ];
 
@@ -182,8 +156,8 @@ export default {
       });
       if (!upstream.ok) return upstreamFailure(upstream.status);
       const completions = await upstream.json();
-      const reply = normalizeReply(completions.choices?.[0], context.cart);
-      return json(data.completeRecommendation(reply, plan), 200);
+      const reply = normalizeReply(completions.choices?.[0]);
+      return json(cartRules.responseFor(data.completeRecommendation(reply, plan), payload, context.cart), 200);
     } catch {
       if (timeout.aborted) return error("DEEPSEEK_TIMEOUT", "DeepSeek 响应超时，请重试。", 504);
       if (!upstream) return upstreamFailure(0);

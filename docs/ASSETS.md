@@ -32,3 +32,5 @@ Flutter 的 LkcnSegment、LkcnStepper、LkcnPrice、LkcnProductCard 和设计变
 | LkcnStepper | 商品数量正负步进、上下限和禁用反馈 |
 
 原库包含 Flutter 实现，网页使用原生 HTML/CSS 重写这些组件。没有直接运行 Flutter 组件。
+
+问题一新增的购物袋基于项目图标体系绘制，参考暖棕纸袋和右上数量标识，推荐底栏和购物车头部使用同一绘制组件。袋身为独立线条和填色，未从截图提取鹿标或品牌图形。橙色加号复用现有 plus 图标，交易继续复用 .btn.purchase。该调整无需生成新的图片。

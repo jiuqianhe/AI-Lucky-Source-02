@@ -2,6 +2,7 @@
 
 (() => {
   const D = window.LuckyData;
+  const Cart = window.LuckyCart;
   const service = window.LuckyChat;
   const $ = id => document.getElementById(id);
   const phone = $("phone"), view = $("view"), nav = $("nav"), composer = $("composer"), layer = $("layer");
@@ -10,7 +11,7 @@
   const state = {
     route: bootRoute, input: "voice", draft: "", search: "", ai: true, results: null,
     history: readHistory(), sound: false, motion: true, consent: false, voiceMic: false,
-    messages: [], cart: [], checkout: null, receipt: null, lastRecommendations: [], chatHasHome: false,
+    messages: [], cart: [], cartRevision: 0, checkout: null, receipt: null, lastRecommendations: [], chatHasHome: false,
     stage: "", busy: false, mode: "pickup", address: 0, store: 0, payment: "alipay",
     overlay: null, recording: null, aiPayConsent: false
   };
@@ -31,7 +32,7 @@
     plus: '<path d="M12 6v12m-6-6h12"/>',
     minus: '<path d="M6 12h12"/>',
     pin: '<path d="M18.5 10a6.5 6.5 0 1 0-13 0c0 4.8 6.5 9.5 6.5 9.5s6.5-4.7 6.5-9.5Z"/><circle cx="12" cy="10" r="2"/>',
-    bag: '<path d="M5 9h14l1 11H4L5 9Zm4 1V7a3 3 0 0 1 6 0v3"/>',
+    bag: '<path class="bag-front" d="M5 8h14l1.2 13.5H3.8L5 8Z"/><path class="bag-side" d="M5 8h3l-1 13.5H3.8L5 8Z"/><path class="bag-handle" d="M8.5 9V6.8a3.5 3.5 0 0 1 7 0V9"/><path class="bag-fold" d="M9 18.6h8"/>',
     spark: '<path d="M12 2.5c.8 5.4 3.4 8 9 9.5-5.6 1.4-8.2 4.1-9 9.5-.8-5.4-3.4-8.1-9-9.5 5.6-1.5 8.2-4.1 9-9.5Z"/>',
     cup: '<path d="M4 8h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6V8Zm13 1h2a2 2 0 0 1 0 4h-2M8 5V3m5 2V3"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -64,11 +65,13 @@
     try { localStorage.setItem(storeKey, JSON.stringify(state.history)); } catch { /* Storage is optional. */ }
   }
 
-  function toast(text) {
-    $("toast").textContent = text;
-    $("toast").classList.add("visible");
+  function toast(text, position = "default") {
+    const feedback = $("toast");
+    feedback.textContent = text;
+    feedback.classList.toggle("toast-centered", position === "center");
+    feedback.classList.add("visible");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => $("toast").classList.remove("visible"), 2350);
+    toastTimer = setTimeout(() => feedback.classList.remove("visible"), 2350);
   }
 
   function speak(text, force = false) {
@@ -198,26 +201,39 @@
         <div class="drink-title"><h4>${D.catalog[item.id].name}</h4>${!isCart ? `<span>× ${item.qty}</span>` : ""}</div>
         <button type="button" class="spec-link" data-act="edit" ${refs} aria-label="编辑${D.catalog[item.id].name}规格" ${source === "historical" ? "disabled" : ""}><span>${D.summary(item)}</span>${icon("edit")}</button>
         <div class="drink-bottom">${price(item, source === "message")}
-          ${isCart ? stepper(item.qty, "cart", item.key, 0) : source === "historical" ? "" : action("去下单", "direct", `${refs} aria-label="下单${D.catalog[item.id].name}"`, "purchase")}
+          ${isCart ? stepper(item.qty, "cart", item.key, 0)
+            : source === "message" ? iconButton("plus", `加入${D.catalog[item.id].name}到购物车`, "add-cart", `${refs} data-cart-add`)
+            : source === "historical" ? "" : action("去下单", "direct", `${refs} aria-label="下单${D.catalog[item.id].name}"`, "purchase")}
         </div>
       </div>
     </article>`;
   }
 
+  const bagBadge = count => `<span class="bag-badge" aria-hidden="true">${icon("bag")}<span class="bag-count">${count}</span></span>`;
+
+  function recommendationCartBar() {
+    const count = D.totals(state.cart, state.mode).count;
+    return `<div class="recommendation-cart-bar" aria-label="推荐购物车操作">
+      <button type="button" class="cart-bag-button" data-act="show-cart" aria-label="查看购物车，共 ${count} 杯饮品">${bagBadge(count)}<span>购物车</span></button>
+      ${action("去下单", "checkout", count ? "" : "disabled", "purchase")}
+    </div>`;
+  }
+
   function cartCard() {
     const t = D.totals(state.cart, state.mode);
     return `<section class="business-card cart-card" id="live-cart" aria-label="购物车">
+      <div class="cart-card-heading" tabindex="-1">${bagBadge(t.count)}<div><strong>购物车</strong><small>共 ${t.count} 杯饮品</small></div></div>
       ${fulfill()}
       ${state.cart.length ? `<div class="product-list">${state.cart.map(item => drinkRow(item, "cart")).join("")}</div>`
         : '<p class="empty">购物车空啦，先挑杯喜欢的饮品。</p>'}
-      <div class="card-total"><div><small>共 ${t.count} 件商品 预估到手</small><strong>${D.money(t.due)}</strong></div>${action("去下单", "checkout", state.cart.length ? "" : "disabled", "purchase")}</div>
+      <div class="card-total"><div><small>共 ${t.count} 杯 · 预估到手</small><strong>${D.money(t.due)}</strong></div>${action("去下单", "checkout", t.count ? "" : "disabled", "purchase")}</div>
     </section>`;
   }
 
   function historicalCart(snapshot) {
     const t = D.totals(snapshot.items, snapshot.mode);
     return `<section class="business-card cart-card" aria-label="之前的加购记录">
-      <div class="historical-store">${snapshot.mode === "pickup" ? "自提" : "外送"} · ${snapshot.location}</div>
+      <div class="historical-store">当时的购物车记录 · ${snapshot.mode === "pickup" ? "自提" : "外送"} · ${snapshot.location}</div>
       <div class="product-list">${snapshot.items.map(item => drinkRow(item, "historical")).join("")}</div>
       <div class="card-total"><div><small>共 ${t.count} 件 · 当时预计到手</small><strong>${D.money(t.due)}</strong></div></div>
     </section>`;
@@ -243,12 +259,13 @@
         <div class="order-timeline">
           <div class="timeline-row"><span class="timeline-icon timeline-dot"></span><button type="button" class="timeline-main" data-act="store"><strong>${pickup ? store.name : D.addresses[state.address]}【${pickup ? "自提" : "外送"}】</strong><small>${pickup ? `距您 ${store.distance} | 预计 ${store.minutes} 分钟可取` : "预计 25–35 分钟送达"}</small></button>${check}</div>
           <div class="timeline-row products"><span class="timeline-icon timeline-dot"></span><div class="timeline-main"><strong>商品共计 ${totals.count} 件</strong>
-            ${items.map((item, index) => `<button type="button" class="order-product" data-act="edit" data-source="order" data-key="${index}" aria-label="修改${D.catalog[item.id].name}规格">${art(item)}<span><b>${D.catalog[item.id].name} × ${item.qty}</b><small>${D.summary(item)}</small></span>${icon("edit")}</button>`).join("") || '<small>购物车空了，请先加入饮品。</small>'}
+            ${items.map((item, index) => `<button type="button" class="order-product" data-act="edit" data-source="order" data-key="${order.scope === "cart" ? item.key : index}" aria-label="修改${D.catalog[item.id].name}规格">${art(item)}<span><b>${D.catalog[item.id].name} × ${item.qty}</b><small>${D.summary(item)}</small><small>优惠后小计 ${D.money(D.price(item) * item.qty)}</small></span>${icon("edit")}</button>`).join("") || '<small>购物车空了，请先加入饮品。</small>'}
           </div>${check}</div>
           <div class="timeline-row"><span class="timeline-icon">${paymentMark(method)}</span><button type="button" class="timeline-main" data-act="payment-method"><strong>${method.name}</strong><small class="link-text">切换其他支付方式 ›</small></button>${check}</div>
         </div>
         <div class="order-costs order-discounts"><div><span><b>瑞幸优惠</b> ${totals.discount ? '<em>已为您选择最佳优惠</em>' : ""}</span><strong>−${D.money(totals.discount)}</strong></div>
-          <div><span>商品直减</span><span>−${D.money(totals.discount)}</span></div>
+          <div><span>商品原价合计</span><span>${D.money(totals.list)}</span></div>
+          <div><span>模拟商品直减</span><span>−${D.money(totals.discount)}</span></div>
           ${totals.delivery ? `<div><span>模拟配送费</span><span>${D.money(totals.delivery)}</span></div>` : ""}<button type="button" data-act="offers">查看</button></div>
         ${method.id === "ai" ? `<div class="ai-pay"><strong>应付 <span class="price">${D.money(totals.due)}</span></strong><p>开通后可享 AI 帮你买</p>
           ${action("开通并支付", "pay", !totals.count || !state.aiPayConsent ? "disabled" : "")}<label><input type="checkbox" id="ai-pay-consent" ${state.aiPayConsent ? "checked" : ""}> 已阅读并同意</label><button type="button" class="text-link" data-act="ai-pay-info">《授权协议》</button></div>`
@@ -271,7 +288,7 @@
     const isOpenOrder = message.kind === "order" && message.id === state.liveOrderId;
     let body = isOpenOrder ? orderCard() : `<p class="reply-text">${esc(message.text)}</p>`;
     if (message.products?.length || message.offers || message.kind === "offers") body += `<button type="button" class="text-link offer-link" data-act="coupons" data-id="${message.id}">查看我的优惠券 ${icon("next")}</button>`;
-    if (message.products?.length) body += `<section class="business-card recommendations" aria-label="推荐商品">${fulfill()}<div class="product-list" ${message.products.length > 3 ? 'tabindex="0" role="region" aria-label="可滚动的推荐饮品"' : ""}>${message.products.map((item, index) => drinkRow(item, "message", index, message.id)).join("")}</div></section>`;
+    if (message.products?.length) body += `<section class="business-card recommendations" aria-label="推荐商品">${fulfill()}<div class="product-list" ${message.products.length > 3 ? 'tabindex="0" role="region" aria-label="可滚动的推荐饮品"' : ""}>${message.products.map((item, index) => drinkRow(item, "message", index, message.id)).join("")}</div>${recommendationCartBar()}</section>`;
     if (message.kind === "cart") {
       if (message.id === state.liveCartId) body += cartCard();
       else if (message.cartSnapshot?.items.length) body += historicalCart(message.cartSnapshot);
@@ -318,6 +335,8 @@
 
   function render({ keepScroll = true, focus = false } = {}) {
     const scroll = keepScroll ? view.scrollTop : 0;
+    const listScroll = new Map([...view.querySelectorAll(".recommendations .product-list")].map(list => [list.closest(".assistant-message")?.id, list.scrollTop]));
+    saveCartSnapshot();
     const active = document.activeElement;
     const inputId = active?.matches("input") ? active.id : "";
     const start = inputId && active.type !== "search" ? active.selectionStart : null;
@@ -326,6 +345,9 @@
     view.innerHTML = ({
       home: homeContent, search: searchContent, chat: chatContent, components: libraryContent
     })[state.route]();
+    for (const list of view.querySelectorAll(".recommendations .product-list")) {
+      list.scrollTop = listScroll.get(list.closest(".assistant-message")?.id) || 0;
+    }
     renderComposer();
     updateChatTail();
     view.scrollTop = scroll;
@@ -352,7 +374,8 @@
       const target = $("msg-" + id);
       if (!target) return;
       const y = view.scrollTop + target.getBoundingClientRect().top - view.getBoundingClientRect().top - 12;
-      view.scrollTo({ top: Math.max(0, y), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : behavior });
+      const distant = Math.abs(y - view.scrollTop) > view.clientHeight * 2;
+      view.scrollTo({ top: Math.max(0, y), behavior: distant || matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : behavior });
     });
   }
 
@@ -363,21 +386,41 @@
 
   function findRow(source, key, id) {
     if (source === "cart") return state.cart.find(item => item.key === Number(key));
-    if (source === "order") return checkoutItems()[Number(key)];
+    if (source === "order") return state.checkout?.scope === "cart" ? findRow("cart", key) : checkoutItems()[Number(key)];
     if (source === "search") return state.results[Number(key)];
     if (source === "library") return D.pick("banana");
     return state.messages.find(message => message.id === Number(id))?.products?.[Number(key)];
   }
 
-  function addItems(items) {
-    for (const item of items) {
-      const previous = state.cart.find(row => row.id === item.id && row.selections.every((option, index) => option === item.selections[index]));
-      if (previous) {
-        previous.qty = Math.min(D.maxQty, previous.qty + item.qty);
-      } else {
-        state.cart.push({ ...item, selections: [...item.selections], key: uid() });
-      }
+  function commitCart(operation) {
+    if (state.overlay?.kind === "receipt" && state.overlay.status === "running") {
+      throw new Error("正在处理模拟支付，请稍后再改购物车。");
     }
+    const updated = Cart.apply(state.cart, operation, uid);
+    if (updated.length !== state.cart.length || updated.some((row, index) => {
+      const previous = state.cart[index];
+      return row.key !== previous.key || row.qty !== previous.qty || !Cart.sameSku(row, previous);
+    })) {
+      state.cart = updated;
+      state.cartRevision += 1;
+    }
+  }
+
+  function paintCart() {
+    saveCartSnapshot();
+    const count = D.totals(state.cart, state.mode).count;
+    const scroll = view.scrollTop;
+    for (const bar of view.querySelectorAll(".recommendation-cart-bar")) {
+      bar.querySelector(".bag-count").textContent = count;
+      bar.querySelector(".cart-bag-button").setAttribute("aria-label", `查看购物车，共 ${count} 杯饮品`);
+      bar.querySelector('[data-act="checkout"]').disabled = count === 0;
+    }
+    const cart = $("live-cart");
+    if (cart) cart.outerHTML = cartCard();
+    const order = $("live-order");
+    if (order && state.checkout?.scope === "cart") order.outerHTML = orderCard();
+    updateChatTail();
+    view.scrollTop = scroll;
   }
 
   function appendReply(text, details = {}) {
@@ -394,12 +437,18 @@
 
   function setLiveCart(message) {
     message.kind = "cart";
+    state.liveCartId = message.id;
+    saveCartSnapshot();
+  }
+
+  function saveCartSnapshot() {
+    const message = state.messages.find(entry => entry.id === state.liveCartId);
+    if (!message) return;
     message.cartSnapshot = {
-      items: state.cart.map(item => ({ ...item, selections: [...item.selections] })),
+      items: state.cart.map(Cart.copy),
       mode: state.mode,
       location: state.mode === "pickup" ? D.stores[state.store].name : D.addresses[state.address]
     };
-    state.liveCartId = message.id;
   }
 
   function startCheckout(items, reply) {
@@ -407,10 +456,15 @@
       toast("购物车里还没有饮品");
       return;
     }
+    if (!items && state.checkout?.scope === "cart") {
+      state.checkout.collapsed = false;
+      if (reply) reply.text = "已为你打开当前订单，请核对后再支付。";
+      return state.liveOrderId;
+    }
     const mark = reply || appendReply("请核对饮品、取餐方式和支付金额。");
     mark.kind = "order";
     state.liveOrderId = mark.id;
-    state.checkout = { scope: items ? "direct" : "cart", items: items?.map(item => ({ ...item, selections: [...item.selections] })), collapsed: false };
+    state.checkout = { scope: items ? "direct" : "cart", items: items?.map(Cart.copy), collapsed: false };
     return mark.id;
   }
 
@@ -420,42 +474,55 @@
     navigate("chat");
   }
 
-  function applyReply(message, reply) {
+  function applyReply(message, reply, request) {
     message.pending = false;
     message.text = reply.message;
-    message.products = reply.products;
+    message.products = reply.products.filter(Cart.validItem);
     message.offers = reply.offers;
-    if (reply.products?.length) state.lastRecommendations = reply.products;
-    for (const operation of reply.actions || []) {
-      if (operation.type === "add_items") {
-        addItems(operation.items);
-        setLiveCart(message);
+    if (message.products.length) state.lastRecommendations = message.products;
+    if (!reply.actions.length) return;
+    const expected = Cart.interpret(request.message, request.context.cart).action;
+    const operation = reply.actions[0];
+    if (reply.actions.length !== 1 || !expected || JSON.stringify(expected) !== JSON.stringify(operation)
+      || reply.requestId !== request.requestId || reply.cartRevision !== request.cartRevision) {
+      message.text = message.products.length ? "你可以按需要查看这些饮品的规格，再选要加入购物车的饮品。" : "请确认要操作的饮品和杯数。";
+      return;
+    }
+    message.products = [];
+    message.offers = false;
+    if (Cart.writes.has(operation.type)) {
+      if (message.appliedOperation === request.requestId) return;
+      if (request.cartRevision !== state.cartRevision) {
+        throw new Error("购物车已更新，本次指令尚未执行。请核对后重试。");
       }
-      if (operation.type === "set_quantities") {
-        for (const change of operation.items) {
-          const item = state.cart.find(row => row.key === change.key);
-          if (item) item.qty = Math.max(1, Math.min(D.maxQty, change.qty));
-          else addItems([change]);
-        }
-        setLiveCart(message);
-      }
-      if (operation.type === "show_cart") {
-        setLiveCart(message);
-      }
-      if (operation.type === "show_offers") message.kind = "offers";
-      if (operation.type === "checkout") startCheckout(null, message);
+      commitCart(operation);
+      message.appliedOperation = request.requestId;
+      const detail = operation.type === "add_items" ? operation.items.map(item => `${item.qty} 杯${D.catalog[item.id].name}`).join("、") : "";
+      const count = D.totals(state.cart, state.mode).count;
+      message.text = detail ? `已加入${detail}，购物车共 ${count} 杯。` : `已更新购物车，现在共 ${count} 杯。`;
+      setLiveCart(message);
+      return;
+    }
+    if (operation.type === "show_cart") {
+      message.text = state.cart.length ? "这是你的购物车，可以继续调整数量和规格。" : "购物车还没有饮品，先挑一杯喜欢的吧。";
+      setLiveCart(message);
+    }
+    if (operation.type === "show_offers") message.kind = "offers";
+    if (operation.type === "checkout") {
+      message.text = state.cart.length ? "请核对商品、优惠和取餐方式。" : "购物车还是空的，加入饮品后再去下单。";
+      if (state.cart.length) return startCheckout(null, message);
     }
   }
 
-  function makeRequest(text, retryId) {
-    const replyIndex = retryId ? state.messages.findIndex(message => message.id === retryId) : -1;
-    const history = replyIndex > 0 ? state.messages.slice(0, replyIndex - 1) : state.messages;
+  function makeRequest(text, response, retry) {
+    const replyIndex = state.messages.indexOf(response);
+    const history = state.messages.slice(0, Math.max(0, replyIndex - 1));
     return {
-      message: text, retry: Boolean(retryId),
+      message: text, retry, requestId: "chat-" + response.id, cartRevision: state.cartRevision,
       history: history.filter(message => !message.pending && !message.error && message.text)
         .slice(-12).map(message => ({ role: message.type, content: message.text })),
       context: {
-        cart: state.cart.map(item => ({ ...item, selections: [...item.selections] })),
+        cart: state.cart.map(Cart.copy),
         mode: state.mode, store: state.store,
         lastRecommendations: state.lastRecommendations,
         lastOrder: state.receipt && { total: state.receipt.total, code: state.receipt.code, items: state.receipt.items }
@@ -467,7 +534,6 @@
     const text = raw.trim().slice(0, 160);
     if (!text) return;
     if (state.busy) { toast("请等待当前回复"); return; }
-    const request = makeRequest(text, retryId);
     activateChat();
     document.activeElement?.blur();
     state.draft = "";
@@ -481,6 +547,7 @@
       state.messages.push({ id: uid(), type: "user", text });
       response = appendReply("", { prompt: text });
     }
+    const request = makeRequest(text, response, Boolean(retryId));
     response.pending = true;
     response.stage = "正在理解你的需求";
     render();
@@ -491,13 +558,14 @@
     for (const event of ["wheel", "touchmove", "pointerdown"]) {
       view.addEventListener(event, pauseFollow, { passive: true });
     }
+    let target = response.id;
     try {
       const reply = await service.send(request, stage => {
         response.stage = stage;
         const stageEl = $("msg-" + response.id)?.querySelector(".thinking span");
         if (stageEl) stageEl.lastChild.textContent = " " + stage;
       });
-      applyReply(response, reply);
+      target = applyReply(response, reply, request) ?? response.id;
       if (state.route === "chat") speak(response.text);
     } catch (error) {
       response.pending = false;
@@ -508,7 +576,7 @@
         view.removeEventListener(event, pauseFollow);
       }
       render();
-      if (followLatest) scrollToMessage(response.id);
+      if (followLatest) scrollToMessage(target, response.kind === "order" || target !== response.id ? "instant" : "smooth");
       $("announcement").textContent = response.error ? "请求失败，可以重试" : "Lucky 回复已就绪";
     }
   }
@@ -565,7 +633,7 @@
     const item = findRow(source, key, id);
     if (!item) return;
     const copy = { ...item, selections: [...item.selections] };
-    openLayer("spec", { item: copy, source, key, id });
+    openLayer("spec", { item: copy, source, key, id, cartRevision: state.cartRevision });
   }
 
   function specMarkup(overlay) {
@@ -618,7 +686,9 @@
     }
     if (overlay.kind === "offers") {
       return `<h2 id="sheet-title">优惠明细</h2><p class="sheet-note">演示优惠自动按当前商品与规格计算。</p>
-        ${total.count ? `<div class="order-costs standalone-cost"><div><span>商品总价</span><span>${D.money(total.list)}</span></div><div><span>商品直减</span><strong>−${D.money(total.discount)}</strong></div>${total.delivery ? '<div><span>模拟配送费</span><span>¥5</span></div>' : ""}<div><span>预计应付</span><strong>${D.money(total.due)}</strong></div></div>`
+        ${total.count ? `<div class="order-costs standalone-cost"><div><span>商品原价合计</span><span>${D.money(total.list)}</span></div>
+          ${(order.length ? order : state.cart).filter(item => D.original(item) > D.price(item)).map(item => `<div><span>${D.catalog[item.id].name} × ${item.qty} · 商品直减</span><strong>−${D.money((D.original(item) - D.price(item)) * item.qty)}</strong></div>`).join("")}
+          <div><span>模拟商品直减合计</span><strong>−${D.money(total.discount)}</strong></div>${total.delivery ? `<div><span>模拟配送费</span><span>${D.money(total.delivery)}</span></div>` : ""}<div><span>预计应付</span><strong>${D.money(total.due)}</strong></div></div>`
         : '<div class="empty">当前没有参与优惠计算的商品。</div>'}
         <div class="sheet-foot">${action("知道了", "close")}</div>`;
     }
@@ -650,7 +720,7 @@
       }
       if (overlay.status === "running") return '<h2 id="sheet-title">正在模拟支付</h2><p class="sheet-copy" role="status">请稍候，正在生成演示订单。</p>';
       if (overlay.status === "failed") return `<h2 id="sheet-title">模拟支付失败</h2><p class="sheet-copy">订单信息已保留。你可以重试或返回订单。</p><div class="sheet-foot dual">${action("返回订单", "close", "", "secondary")}${action("重试支付", "pay-success")}</div>`;
-      return `<h2 id="sheet-title">模拟支付</h2><p class="sheet-copy">${D.methods.find(method => method.id === state.payment).name} · 应付 ${D.money(total.due)}。此处演示成功与失败两种结果。</p>
+      return `<h2 id="sheet-title">模拟支付</h2><p class="sheet-copy">${D.methods.find(method => method.id === overlay.quote.payment).name} · 应付 ${D.money(overlay.quote.total)}。此处演示成功与失败两种结果。</p>
         <div class="sheet-foot dual">${action("演示失败", "pay-fail", "", "secondary")}${action("确认模拟支付", "pay-success", "", "purchase")}</div>`;
     }
     return "";
@@ -677,49 +747,75 @@
   }
 
   function specSave(orderNow) {
-    const { item, source, key, id } = state.overlay;
+    const { item, source, key, id, cartRevision } = state.overlay;
     const row = findRow(source, key, id);
     const itemInCart = source === "cart" || (source === "order" && state.checkout?.scope === "cart");
-    closeLayer(false);
-    activateChat();
-    let target;
-    if (source === "cart" || source === "order") {
-      if (!row) return;
-      Object.assign(row, item);
-      if (itemInCart) {
-        const duplicate = state.cart.find(entry => entry.key !== row.key && entry.id === row.id && entry.selections.every((option, index) => option === row.selections[index]));
-        if (duplicate && row.qty + duplicate.qty <= D.maxQty) {
-          row.qty += duplicate.qty;
-          state.cart = state.cart.filter(entry => entry.key !== duplicate.key);
-        }
-      }
-      toast("规格和金额已更新");
-      target = orderNow ? startCheckout(itemInCart ? null : [row]) : source === "order" ? state.liveOrderId : state.liveCartId;
-    } else if (orderNow) {
-      target = startCheckout([item]);
-    } else {
-      addItems([item]);
-      target = cartReply("已把" + D.catalog[item.id].name + "加入购物车。");
+    const existing = source === "cart" || source === "order";
+    if (!row || (itemInCart && cartRevision !== state.cartRevision)) {
+      closeLayer();
+      toast("购物车已有变化，请重新打开规格。");
+      return;
     }
+    try {
+      if (itemInCart) {
+        commitCart({ type: "update_spec", key: row.key, item });
+      } else if (existing && Cart.validItem(item)) {
+        Object.assign(row, Cart.copy(item));
+      } else if (!existing && (source === "message" || !orderNow)) {
+        commitCart({ type: "add_items", items: [item] });
+      } else if (!Cart.validItem(item)) {
+        throw new Error("当前商品或规格不可用，请重新选择。");
+      }
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
+    closeLayer(!orderNow && source === "message");
+    activateChat();
+    if (source === "message") toast("已加入购物车", "center");
+    if (existing) toast("规格和金额已更新");
+    if (!orderNow && source === "message") { paintCart(); return; }
+    const target = orderNow ? startCheckout(itemInCart || source === "message" ? null : [item])
+      : existing ? undefined : cartReply("已把" + D.catalog[item.id].name + "加入购物车。");
     render();
-    if (target) scrollToMessage(target);
+    if (target) scrollToMessage(target, orderNow ? "instant" : "smooth");
+  }
+
+  function paymentQuote() {
+    if (!state.checkout) return null;
+    const items = checkoutItems();
+    if (!items.length || items.some(item => !Cart.validItem(item))) return null;
+    return {
+      orderId: state.liveOrderId, scope: state.checkout.scope,
+      revision: state.checkout.scope === "cart" ? state.cartRevision : null,
+      total: D.totals(items, state.mode).due,
+      items: items.map(Cart.copy), store: D.stores[state.store].name,
+      address: D.addresses[state.address], mode: state.mode, payment: state.payment
+    };
   }
 
   function simulatePayment(success) {
-    if (state.overlay?.status === "running") return;
-    const items = checkoutItems();
-    const t = D.totals(items, state.mode);
-    if (!t.count) { closeLayer(); toast("购物车为空"); return; }
-    const snapshot = {
-      total: t.due, items: items.map(item => ({ ...item, selections: [...item.selections] })),
-      store: D.stores[state.store].name, address: D.addresses[state.address], mode: state.mode,
-      code: "L" + String(100 + nextId).padStart(3, "0"), payment: state.payment
-    };
-    openLayer("receipt", { status: "running" });
+    if (state.overlay?.kind !== "receipt" || !["confirm", "failed"].includes(state.overlay.status)) return;
+    const quote = state.overlay.quote;
+    if (!quote || JSON.stringify(quote) !== JSON.stringify(paymentQuote())) {
+      closeLayer();
+      toast("订单已更新，请核对金额后重新支付。");
+      return;
+    }
+    const items = quote.items.map(item => Object.freeze({ ...item, selections: Object.freeze([...item.selections]) }));
+    const snapshot = Object.freeze({ ...quote, items: Object.freeze(items), code: "L" + String(100 + nextId).padStart(3, "0") });
+    openLayer("receipt", { status: "running", quote });
     clearTimeout(paymentTimer);
     paymentTimer = setTimeout(() => {
-      if (!success) { openLayer("receipt", { status: "failed" }); return; }
-      if (state.checkout.scope === "cart") state.cart = [];
+      if (!success) { openLayer("receipt", { status: "failed", quote }); return; }
+      if (snapshot.scope === "cart") {
+        state.cart = state.cart.flatMap(row => {
+          const paid = snapshot.items.find(item => item.key === row.key && Cart.sameSku(item, row));
+          if (!paid) return [row];
+          return row.qty > paid.qty ? [{ ...row, qty: row.qty - paid.qty }] : [];
+        });
+        state.cartRevision += 1;
+      }
       state.checkout = null;
       state.receipt = snapshot;
       const receipt = appendReply("你的模拟订单已完成。", { kind: "receipt", receipt: snapshot });
@@ -818,10 +914,15 @@
     const key = Number(button.dataset.key);
     const row = state.cart.find(item => item.key === key);
     if (!row) return;
-    row.qty = Math.min(D.maxQty, row.qty + difference);
-    if (row.qty <= 0) state.cart = state.cart.filter(item => item.key !== key);
-    render();
-    [...view.querySelectorAll('[data-context="cart"]')].find(candidate => candidate.dataset.key === String(key) && candidate.dataset.value === String(difference) && !candidate.disabled)?.focus({ preventScroll: true });
+    try {
+      commitCart({ type: "set_quantities", items: [{ key, qty: row.qty + difference }] });
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
+    paintCart();
+    const next = [...view.querySelectorAll('[data-context="cart"]')].find(candidate => candidate.dataset.key === String(key) && candidate.dataset.value === String(difference) && !candidate.disabled);
+    (next || view.querySelector(".cart-card-heading"))?.focus({ preventScroll: true });
   }
 
   function bindActions() {
@@ -914,9 +1015,30 @@
           break;
         }
         case "edit": edit(source, key, id); break;
+        case "add-cart": {
+          const item = findRow(source, key, id);
+          if (!item || source !== "message") break;
+          try {
+            commitCart({ type: "add_items", items: [{ ...item, qty: 1 }] });
+            paintCart();
+            toast("已加入购物车", "center");
+          } catch (error) {
+            toast(error.message);
+          }
+          break;
+        }
+        case "show-cart": {
+          const current = state.messages.at(-1)?.id;
+          if (state.liveCartId && state.liveCartId === current) { scrollToMessage(current, "instant"); break; }
+          const messageId = cartReply("这是你的购物车，可以调整数量和规格。");
+          render();
+          view.querySelector(".cart-card-heading")?.focus({ preventScroll: true });
+          scrollToMessage(messageId, "instant");
+          break;
+        }
         case "direct": {
           const item = findRow(source, key, id);
-          if (!item) break;
+          if (!item || !["search", "library"].includes(source)) break;
           activateChat();
           const messageId = startCheckout([item]);
           render();
@@ -930,7 +1052,10 @@
         case "checkout": {
           const messageId = startCheckout(null);
           render();
-          if (messageId) scrollToMessage(messageId);
+          if (messageId) {
+            view.querySelector(".order-heading")?.focus({ preventScroll: true });
+            scrollToMessage(messageId, "instant");
+          }
           break;
         }
         case "order-collapse": {
@@ -949,7 +1074,12 @@
           toast("已切换为" + D.methods.find(method => method.id === value).name);
           break;
         case "ai-pay-info": openLayer("ai-pay-info"); break;
-        case "pay": openLayer("receipt", { status: "confirm" }); break;
+        case "pay": {
+          const quote = paymentQuote();
+          if (!quote) { toast("请先确认订单里的商品"); break; }
+          openLayer("receipt", { status: "confirm", quote });
+          break;
+        }
         case "pay-success": simulatePayment(true); break;
         case "pay-fail": simulatePayment(false); break;
         case "speak-message": speak(state.messages.find(message => message.id === Number(id))?.text || "", true); break;
@@ -1060,9 +1190,18 @@
       phone.classList.toggle("keyboard-open", Boolean(keyboard));
       if (keyboard) phone.style.setProperty("--visual-height", vp.height + "px");
       else phone.style.removeProperty("--visual-height");
+      if (vp && matchMedia("(max-width: 530px)").matches) {
+        const bounds = phone.getBoundingClientRect();
+        phone.style.setProperty("--toast-x", vp.offsetLeft + vp.width / 2 - bounds.left + "px");
+        phone.style.setProperty("--toast-y", vp.offsetTop + vp.height / 2 - bounds.top + "px");
+      } else {
+        phone.style.removeProperty("--toast-x");
+        phone.style.removeProperty("--toast-y");
+      }
     }
 
     window.visualViewport?.addEventListener("resize", resizeViewport);
+    window.visualViewport?.addEventListener("scroll", resizeViewport);
     window.addEventListener("resize", updateChatTail);
     resizeViewport();
   }

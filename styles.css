@@ -12,6 +12,7 @@
   --blue-ink: #06249c;
   --sky: #2b6bff;
   --orange: #f44726;
+  --purchase: #f34d2b;
   --price: #db4327;
   --radius: 12px;
   --outer: 18px;
@@ -203,6 +204,42 @@ p, h1, h2, h3, h4 { margin: 0; }
 .recommendations .product-list { max-height: 395px; overflow-y: auto; overscroll-behavior: auto; scrollbar-width: none; }
 .recommendations .product-list::-webkit-scrollbar { display: none; }
 .recommendations .product-list:focus-visible { outline-offset: -2px; }
+.recommendation-cart-bar, .cart-card-heading {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 4px 11px;
+  gap: 7px;
+}
+.recommendation-cart-bar { justify-content: space-between; border-top: 1px solid var(--outline); }
+.cart-card-heading { border-bottom: 1px solid var(--outline); }
+.cart-card-heading strong, .cart-card-heading small { display: block; }
+.cart-card-heading strong { font-size: .95rem; }
+.cart-card-heading small { color: var(--quiet); font-size: .76rem; }
+.cart-bag-button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; min-width: 44px; font-size: .87rem; font-weight: 680; border-radius: 8px; }
+.bag-badge { display: inline-flex; align-items: flex-start; flex: 0 0 auto; }
+.bag-badge svg { width: 28px; height: 29px; margin-top: 4px; }
+.bag-front { fill: #e6bb85; stroke: #bd8c54; stroke-width: .8px; }
+.bag-side { fill: #c59158; stroke: none; }
+.bag-handle { stroke: #a87542; }
+.bag-fold { stroke: var(--blue); stroke-width: 1.35px; }
+.bag-count {
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  min-height: 17px;
+  margin-inline-start: -8px;
+  padding: 1px 4px;
+  z-index: 1;
+  border-radius: 999px;
+  color: #fff;
+  background: #906832;
+  font-size: .72rem;
+  font-weight: 750;
+  line-height: 1.2;
+  box-shadow: 0 0 0 1px var(--surface);
+  font-variant-numeric: tabular-nums;
+}
 .drink-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; min-height: 103px; border-top: 1px solid var(--outline); }
 .recommendations .drink-row { gap: 12px; padding: 9px 0; min-height: 110px; }
 .drink-row:first-child { border-top: 0; }
@@ -227,9 +264,13 @@ p, h1, h2, h3, h4 { margin: 0; }
 .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 7px 14px; border-radius: 999px; font-weight: 690; font-size: 13px; line-height: 1.25; text-align: center; }
 .primary { color: #fff; background: var(--blue); }
 .secondary { color: var(--blue-ink); background: #f5f7ff; box-shadow: inset 0 0 0 1px #c6d0f9; }
-.btn.purchase { color: #fff; background: #f34d2b; white-space: nowrap; }
+.btn.purchase { color: #fff; background: var(--purchase); white-space: nowrap; }
 .drink-bottom .purchase { position: relative; min-height: 44px; min-width: 54px; font-size: 12px; padding: 4px 9px; background: transparent; isolation: isolate; }
-.drink-bottom .purchase::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border-radius: inherit; background: #f34d2b; }
+.drink-bottom .purchase::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border-radius: inherit; background: var(--purchase); }
+.drink-bottom [data-cart-add] { color: #fff; isolation: isolate; }
+.drink-bottom [data-cart-add]::before { content: ""; position: absolute; inset: 7px; background: var(--purchase); border-radius: 50%; z-index: -1; }
+.drink-bottom [data-cart-add] svg { width: 18px; height: 18px; stroke-width: 2.15; }
+.drink-bottom [data-cart-add]:active::before { filter: brightness(.86); }
 .stepper { display: inline-flex; align-items: center; white-space: nowrap; flex: 0 0 auto; }
 .stepper output { min-width: 16px; font-size: 13px; text-align: center; }
 .step { position: relative; width: 44px; height: 44px; display: inline-grid; place-items: center; isolation: isolate; color: var(--blue-ink); }
@@ -389,6 +430,14 @@ p, h1, h2, h3, h4 { margin: 0; }
 .result-sheet .btn { margin-top: 7px; min-width: 152px; }
 #toast { position: absolute; z-index: 22; left: 50%; bottom: max(112px, calc(var(--safe-bottom) + 89px)); transform: translate(-50%, 6px); opacity: 0; pointer-events: none; background: #20243be9; color: #fff; padding: 7px 13px; border-radius: 999px; font-size: 12px; text-align: center; width: max-content; max-width: calc(100% - 26px); transition: opacity 130ms, transform 130ms; }
 #toast.visible { opacity: 1; transform: translate(-50%, 0); }
+#toast.toast-centered {
+  top: var(--toast-y, 50%);
+  left: var(--toast-x, 50%);
+  bottom: auto;
+  background: #303033;
+  transform: translate(-50%, -50%);
+  transition-property: opacity;
+}
 
 @media (max-width: 530px) {
   body { display: block; background: var(--canvas); }

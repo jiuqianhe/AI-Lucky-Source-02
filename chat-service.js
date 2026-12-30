@@ -2,6 +2,7 @@
 
 window.LuckyChat = (() => {
   const { pick, catalog, products, money, recommendationPlan } = window.LuckyData;
+  const cartRules = window.LuckyCart;
   const usesDeepSeek = ["http:", "https:"].includes(location.protocol);
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const newest = ["orange-latte", "tiger", "banana", "jasmine", "orange-tea"];
@@ -18,20 +19,16 @@ window.LuckyChat = (() => {
 
   function local(request) {
     const text = request.message.replace(/\s/g, "");
-    const { cart, lastRecommendations, lastOrder } = request.context;
+    const { lastRecommendations, lastOrder } = request.context;
     const recommend = (ids, message) => ({ message, products: ids.map(id => pick(id)), actions: [] });
-    const action = (message, type, details = {}) => ({ message, products: [], actions: [{ type, ...details }] });
     const say = message => ({ message, products: [], actions: [] });
     if (/测试失败|演示重试/.test(text) && !request.retry) {
       throw new Error("推荐暂时没有加载出来。请重试。");
     }
     const plan = recommendationPlan(request.message);
     if (plan) return { message: plan.message, products: plan.items, actions: [] };
-    if (/购物车|购物篮/.test(text) && !/加入|加进/.test(text)) {
-      return action(cart.length ? "这是你当前的购物车，可以继续换规格或调整数量。" : "购物车还是空的，先试试推荐饮品吧。", "show_cart");
-    }
     if (/优惠券|专属优惠|9\.9|百大卡/.test(text)) {
-      return action("演示中有按商品计算的优惠，结算时会自动显示优惠额。", "show_offers");
+      return say("演示中有按商品计算的优惠，结算时会自动显示优惠额。");
     }
     if (/一共花|总共花|总共花|消费记录|花了多少/.test(text)) {
       return say("演示消费记录共 " + money(4780 + (lastOrder?.total || 0)) + "，包含两笔示例订单及最近一笔模拟支付。");
@@ -45,37 +42,17 @@ window.LuckyChat = (() => {
     if (/订单状态|取餐码/.test(text)) {
       return say(lastOrder ? "最近一笔模拟订单已完成，取餐码 " + lastOrder.code + "。" : "还没有完成的模拟订单。");
     }
-    if (/上面|上述|都要/.test(text) && /都要|两杯|[2二]杯/.test(text)) {
-      const targets = cart.length ? cart.slice(-2) : lastRecommendations.slice(0, 2);
-      if (targets.length) return action("已调整上面的饮品，请核对数量与规格。", "set_quantities", { items: targets.map(item => ({ ...item, qty: /每.*两杯|两杯都要/.test(text) ? Math.max(item.qty, 2) : item.qty })) });
-    }
-    if (/去下单|确认下单|帮我下单|买单|结算/.test(text) && cart.length) {
-      return action("已经整理好订单，请核对商品和取餐方式。", "checkout");
-    }
     if (/五杯|5杯/.test(text) && /冷|冰|热/.test(text)) {
       return { message: "搭配好 3 杯冰饮与 2 杯热饮了。可以逐杯调整，再一起下单。", products: [pick("americano"), pick("double"), pick("lemon-coffee"), pick("apple"), pick("orange-latte")], actions: [] };
     }
-    if (/换成拿铁|热的不要美式/.test(text)) {
-      const coffeeItems = lastRecommendations.length ? lastRecommendations : [pick("americano"), pick("double"), pick("lemon-coffee"), pick("apple"), pick("orange-latte")];
-      const items = coffeeItems.map(item => catalog[item.id].tags.includes("americano") && window.LuckyData.selectedOptions(item).some(option => option.name === "热") ? pick("latte", item.qty) : item);
-      return action("热美式已替换为拿铁，其他饮品照旧。请核对购物车。", "add_items", { items });
-    }
-    if (/这一组|上面.*加入/.test(text) && lastRecommendations.length) {
-      return action("已把这组饮品加入购物车。", "add_items", { items: lastRecommendations });
+    if (/换一批|再推荐|其他推荐/.test(text)) {
+      const previous = new Set(lastRecommendations.map(item => item.id));
+      return recommend(products.filter(item => !previous.has(item.id)).slice(0, 5).map(item => item.id), "给你换一批饮品看看。");
     }
     if (/不喜欢橙|不要橙|不要柑橘|别的推荐/.test(text)) {
       return recommend(["coconut", "butter", "floral"], "给你换三杯不带橙味的拿铁，有清甜生椰、烘烤奶香和茉莉花香。");
     }
-    if (/再要一杯|再加一杯|加一杯|加入|帮我加/.test(text)) {
-      const named = products.find(item => text.includes(item.name.replace(/\s/g, "")));
-      const id = named?.id || (/热/.test(text) ? "banana" : /清新|清爽|清新的/.test(text) ? "lemon" : "coconut");
-      const groups = catalog[id].groups;
-      const hot = groups["温度"]?.findIndex(choice => choice.name === "热" && !choice.unavailable);
-      const changes = /热/.test(text) && hot >= 0 ? { "温度": hot } : {};
-      const items = [pick(id, 1, changes)];
-      if (/热.*推荐/.test(text) && !named) items.push(pick("orange-latte"));
-      return action("已为你加上" + items.map(item => catalog[item.id].name).join("和") + "，可以在卡片里调整。", "add_items", { items });
-    }
+    if (/推荐.*(?:两|二|2)杯/.test(text)) return recommend(["coconut", "americano"], "给你推荐两款咖啡，可以按口味编辑规格。");
     if (/不含咖啡因|无咖啡因/.test(text)) return say("暂时没有可核实咖啡因含量的信息，可以按具体饮品确认。");
     if (/生椰/.test(text)) return recommend(["coconut"], "生椰拿铁在这里，可以按口味换糖度和温度。");
     if (/果茶|果蔬|清爽|清新/.test(text)) return recommend(["grape", "lemon", "jasmine"], "推荐三杯清爽的饮品，甜度可以再调。");
@@ -101,7 +78,7 @@ window.LuckyChat = (() => {
     await sleep(500);
     onStage("正在整理回复");
     await sleep(420);
-    return local(request);
+    return cartRules.responseFor(local(request), request, request.context.cart);
   }
 
   async function sendRemote(request) {
